@@ -120,7 +120,7 @@ function generateSchemaFromValidator(
           if (!value.optional) {
             requiredProperties.push(key);
           }
-          return `${key}:\n${reindent(
+          return `${yamlKey(key)}:\n${reindent(
             generateSchemaFromValidator(value.fieldType, side),
             1,
           )}`;
@@ -130,7 +130,7 @@ function generateSchemaFromValidator(
         requiredProperties.length === 0
           ? ""
           : `required:\n${reindent(
-              requiredProperties.map((r) => `- ${r}`).join("\n"),
+              requiredProperties.map((r) => `- ${yamlKey(r)}`).join("\n"),
               1,
             )}\n`;
       const propertiesStr =
@@ -162,6 +162,25 @@ function generateSchemaFromValidator(
       }anyOf:\n${members.map((m) => reindent(m, 1, true)).join("\n")}`;
     }
   }
+}
+
+// JSON strings are YAML double-quoted scalars, but YAML 1.1 parsers (e.g.
+// PyYAML) treat NEL, LS and PS as line breaks and reject DEL and other C1
+// control characters, so those are escaped as well.
+function yamlString(value: string): string {
+  return JSON.stringify(value).replace(
+    /[\u007f-\u009f\u2028\u2029]/g,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+}
+
+// Convex field names can be any non-control ASCII, which includes YAML
+// indicators (`#`, `:`, `- `, quotes) and YAML 1.1 booleans and nulls.
+function yamlKey(key: string): string {
+  return /^[A-Za-z_][\w.-]*$/.test(key) &&
+    !/^(y|n|yes|no|on|off|true|false|null)$/i.test(key)
+    ? key
+    : yamlString(key);
 }
 
 function reindent(

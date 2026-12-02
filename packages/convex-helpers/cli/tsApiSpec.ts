@@ -104,7 +104,7 @@ function generateArgsType(argsJson: ValidatorJSON): string {
     case "object": {
       const members: string[] = Object.entries(argsJson.value).map(
         ([key, value]) => {
-          return `${key}${value.optional ? "?" : ""}: ${generateArgsType(
+          return `${tsKey(key)}${value.optional ? "?" : ""}: ${generateArgsType(
             value.fieldType,
           )},`;
         },
@@ -138,6 +138,12 @@ function generateRecordKeyType(keys: RecordKeyValidatorJSON): string {
   }
 }
 
+// Field names and module names that aren't identifiers (e.g. `my-field`) must
+// be quoted to be valid property names.
+function tsKey(key: string): string {
+  return /^[A-Za-z_$][\w$]*$/.test(key) ? key : JSON.stringify(key);
+}
+
 function generateApiType(tree: Record<string, any>) {
   const isFunction = tree.functionType !== undefined;
   if (isFunction) {
@@ -150,7 +156,7 @@ function generateApiType(tree: Record<string, any>) {
     }", ${generateArgsType(tree.args)}, ${output}>`;
   }
   const members: string[] = Object.entries(tree).map(([key, value]) => {
-    return `${key}: ${generateApiType(value)}`;
+    return `${tsKey(key)}: ${generateApiType(value)}`;
   });
   return `{ ${members.join("\n")} }`;
 }

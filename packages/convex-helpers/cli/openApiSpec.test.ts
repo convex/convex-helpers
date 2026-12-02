@@ -190,3 +190,33 @@ test("function handles use strings in argument and return schemas", () => {
     items: { type: "string", pattern: "^function://" },
   });
 });
+
+test("field names that aren't plain YAML scalars are quoted", () => {
+  const keys = ["my-field", "x: y", "#tag", "- x", '"q"', "@at", "yes", "null"];
+  const spec = JSON.parse(
+    JSON.stringify({
+      url: "https://test-convex-url.convex.cloud",
+      functions: [
+        {
+          functionType: "Query",
+          identifier: "fields.js:get",
+          visibility: { kind: "public" },
+          args: {
+            type: "object",
+            value: Object.fromEntries(
+              keys.map((k) => [
+                k,
+                { optional: false, fieldType: { type: "string" } },
+              ]),
+            ),
+          },
+          returns: { type: "null" },
+        },
+      ],
+    }),
+  );
+  const schemas = parse(generateOpenApiSpec(spec, false)).components.schemas;
+  const args = schemas["Request_fields.get"].properties.args;
+  expect(Object.keys(args.properties)).toEqual(keys);
+  expect(args.required).toEqual(keys);
+});
