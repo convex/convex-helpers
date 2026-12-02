@@ -56,7 +56,7 @@ marking known failures.
 3. Include motivation for **why** someone would use this helper, for browsing.
 4. Avoid introducing too many files. Things are more discoverable within a file.
 
-## Releasing
+## Adding a changeset
 
 Add a release note with `npx changeset`: choose the version bump, describe the
 user-visible change, and commit the generated file with your implementation.
@@ -78,7 +78,10 @@ Fix cursor handling when resuming pagination. (#1234)
 Write the summary in the body, without a leading bullet.
 Optional contributor credits can be written as Markdown links in the summary.
 
-Review and merge the release PR when ready. Click **Approve workflows to run**
+## Releasing
+
+After changesets land on main, the release bot opens or updates a release PR that bumps the
+version and updates the changelog. Review and merge the release PR when ready. Click **Approve workflows to run**
 on the PR if its checks are waiting for approval. To refresh it manually, run the
 [Update release PR workflow](./.github/workflows/version.yml) on main.
 
