@@ -98,7 +98,7 @@ function generateSchemaFromValidator(
       return "{}";
     case "literal":
       if (typeof validatorJson.value === "string") {
-        return `type: string\nenum:\n  - "${validatorJson.value}"` as string;
+        return `type: string\nenum:\n  - ${JSON.stringify(validatorJson.value)}`;
       } else if (typeof validatorJson.value === "boolean") {
         return `type: boolean\nenum:\n  - ${validatorJson.value.toString()}`;
       } else {

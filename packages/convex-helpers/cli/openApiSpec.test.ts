@@ -190,3 +190,35 @@ test("function handles use strings in argument and return schemas", () => {
     items: { type: "string", pattern: "^function://" },
   });
 });
+
+test("string literals keep their exact value", () => {
+  const functionsJson = JSON.stringify({
+    url: "https://test-convex-url.convex.cloud",
+    functions: [
+      {
+        args: {
+          type: "object",
+          value: {
+            format: {
+              fieldType: { type: "literal", value: '12" vinyl' },
+              optional: false,
+            },
+          },
+        },
+        functionType: "Query",
+        identifier: "products.js:list",
+        returns: { type: "literal", value: "C:\\temp" },
+        visibility: { kind: "public" },
+      },
+    ],
+  });
+  const apiSpec = generateOpenApiSpec(JSON.parse(functionsJson), true);
+  const schemas = parse(apiSpec).components.schemas;
+
+  expect(
+    schemas["Request_products.list"].properties.args.properties.format.enum,
+  ).toEqual(['12" vinyl']);
+  expect(schemas["Response_products.list"].properties.value.enum).toEqual([
+    "C:\\temp",
+  ]);
+});
