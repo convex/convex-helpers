@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.138
+
+### Patch Changes
+
+- `ts-api-spec` and `open-api-spec` now escape string literals and quote field and module names that aren't plain identifiers, so a literal like `12" LP` or a field like `my-field` produces a valid spec with the exact value. ([#1093](https://github.com/convex/convex-helpers/issues/1093), [#1094](https://github.com/convex/convex-helpers/issues/1094))
+
 ## 0.1.137
 
 ### Patch Changes
