@@ -105,3 +105,35 @@ test("string literals keep their exact value in generated types", () => {
   expect(code).toContain('path?: "C:\\\\temp"');
   expect(code).toContain('"line one\\nline two"');
 });
+
+test("field and module names that aren't identifiers are quoted", () => {
+  const spec = JSON.parse(
+    JSON.stringify({
+      url: "https://test-convex-url.convex.cloud",
+      functions: [
+        {
+          functionType: "Query",
+          identifier: "my-module.js:get",
+          visibility: { kind: "public" },
+          args: {
+            type: "object",
+            value: {
+              "my-field": { optional: false, fieldType: { type: "string" } },
+              "a b": { optional: true, fieldType: { type: "number" } },
+            },
+          },
+          returns: { type: "null" },
+        },
+      ],
+    }),
+  );
+  const code = generateApiSpec(spec, false);
+  expect(code).toContain('"my-module": {');
+  expect(code).toContain('"my-field": string');
+  expect(code).toContain('"a b"?: number');
+  const result = ts.transpileModule(code, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+    reportDiagnostics: true,
+  });
+  expect(result.diagnostics).toEqual([]);
+});

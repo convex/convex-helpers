@@ -222,3 +222,48 @@ test("string literals keep their exact value", () => {
     "C:\\temp",
   ]);
 });
+
+test("field names that aren't plain YAML scalars are quoted", () => {
+  // Integer-like keys come first because JS objects order them first.
+  const keys = [
+    "123",
+    "my-field",
+    "x: y",
+    "#tag",
+    "- x",
+    '"q"',
+    "@at",
+    "yes",
+    "null",
+  ];
+  const spec = JSON.parse(
+    JSON.stringify({
+      url: "https://test-convex-url.convex.cloud",
+      functions: [
+        {
+          functionType: "Query",
+          identifier: "fields.js:get",
+          visibility: { kind: "public" },
+          args: {
+            type: "object",
+            value: Object.fromEntries(
+              keys.map((k) => [
+                k,
+                { optional: false, fieldType: { type: "string" } },
+              ]),
+            ),
+          },
+          returns: { type: "null" },
+        },
+      ],
+    }),
+  );
+  // YAML 1.1 reads unquoted `yes`, `null` and `123` as a boolean, null and a
+  // number, so parsing with it checks that those keys are quoted.
+  const schemas = parse(generateOpenApiSpec(spec, false), {
+    version: "1.1",
+  }).components.schemas;
+  const args = schemas["Request_fields.get"].properties.args;
+  expect(Object.keys(args.properties)).toEqual(keys);
+  expect(args.required).toEqual(keys);
+});
