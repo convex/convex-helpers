@@ -72,3 +72,36 @@ test("function handles retain signatures in generated types", () => {
     'Array<import("convex/server").FunctionHandle_future<any, any, any>>',
   );
 });
+
+test("string literals keep their exact value in generated types", () => {
+  const spec = JSON.parse(
+    JSON.stringify({
+      url: "https://test-convex-url.convex.cloud",
+      functions: [
+        {
+          functionType: "Query",
+          identifier: "records.js:add",
+          visibility: { kind: "public" },
+          args: {
+            type: "object",
+            value: {
+              format: {
+                optional: false,
+                fieldType: { type: "literal", value: '12" vinyl' },
+              },
+              path: {
+                optional: true,
+                fieldType: { type: "literal", value: "C:\\temp" },
+              },
+            },
+          },
+          returns: { type: "literal", value: "line one\nline two" },
+        },
+      ],
+    }),
+  );
+  const code = generateApiSpec(spec, false);
+  expect(code).toContain('format: "12\\" vinyl"');
+  expect(code).toContain('path?: "C:\\\\temp"');
+  expect(code).toContain('"line one\\nline two"');
+});
