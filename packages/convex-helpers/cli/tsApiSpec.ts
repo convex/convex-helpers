@@ -88,7 +88,7 @@ function generateArgsType(argsJson: ValidatorJSON): string {
       return "any";
     case "literal":
       if (typeof argsJson.value === "string") {
-        return `"${argsJson.value}"` as string;
+        return JSON.stringify(argsJson.value);
       } else {
         return argsJson.value!.toString();
       }
