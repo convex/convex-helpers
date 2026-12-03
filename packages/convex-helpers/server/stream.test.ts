@@ -577,6 +577,159 @@ describe("stream", () => {
     });
   });
 
+  test("bounded page hitting maximumRowsRead preserves endCursor so splitting drops no rows", async () => {
+    const t = convexTest(schema, modules);
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 10; i++) {
+        await ctx.db.insert("foo", { a: 4, b: i, c: 0 });
+      }
+      const query = stream(ctx.db, schema)
+        .query("foo")
+        .withIndex("abc", (q) => q.eq("a", 4));
+
+      const initial = await query.paginate({ cursor: null, numItems: 8 });
+      expect(initial.page.map((d) => d.b)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+      const endCursor = initial.continueCursor;
+
+      const limited = await query.paginate({
+        cursor: null,
+        endCursor,
+        numItems: 8,
+        maximumRowsRead: 4,
+      });
+      expect(limited.page.map((d) => d.b)).toEqual([0, 1, 2, 3]);
+      expect(limited.pageStatus).toBe("SplitRequired");
+      expect(limited.splitCursor).toBeDefined();
+      expect(limited.continueCursor).toBe(endCursor);
+
+      // Simulate usePaginatedQuery recursive splitting using (cursor, splitCursor]
+      // and (splitCursor, continueCursor].
+      const loadRange = async (
+        cursor: string | null,
+        rangeEnd: string,
+      ): Promise<number[]> => {
+        const res = await query.paginate({
+          cursor,
+          endCursor: rangeEnd,
+          numItems: 8,
+          maximumRowsRead: 4,
+        });
+        if (res.pageStatus === "SplitRequired") {
+          expect(res.continueCursor).toBe(rangeEnd);
+          expect(res.splitCursor).toBeDefined();
+          const left = await loadRange(cursor, res.splitCursor!);
+          const right = await loadRange(res.splitCursor!, res.continueCursor);
+          return [...left, ...right];
+        }
+        return res.page.map((d) => d.b);
+      };
+
+      expect(await loadRange(null, endCursor)).toEqual([
+        0, 1, 2, 3, 4, 5, 6, 7,
+      ]);
+    });
+  });
+
+  test("bounded page hitting maximumBytesRead preserves endCursor so splitting drops no rows", async () => {
+    const t = convexTest(schema, modules);
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 8; i++) {
+        await ctx.db.insert("foo", { a: 5, b: i, c: 0 });
+      }
+      const query = stream(ctx.db, schema)
+        .query("foo")
+        .withIndex("abc", (q) => q.eq("a", 5));
+
+      const initial = await query.paginate({ cursor: null, numItems: 6 });
+      const endCursor = initial.continueCursor;
+      const twoDocsBytes = getDocumentSize(initial.page[0]!) * 2;
+
+      const limited = await query.paginate({
+        cursor: null,
+        endCursor,
+        numItems: 6,
+        maximumBytesRead: twoDocsBytes,
+      });
+      expect(limited.pageStatus).toBe("SplitRequired");
+      expect(limited.splitCursor).toBeDefined();
+      expect(limited.continueCursor).toBe(endCursor);
+
+      const loadRange = async (
+        cursor: string | null,
+        rangeEnd: string,
+      ): Promise<number[]> => {
+        const res = await query.paginate({
+          cursor,
+          endCursor: rangeEnd,
+          numItems: 6,
+          maximumBytesRead: twoDocsBytes,
+        });
+        if (res.pageStatus === "SplitRequired") {
+          expect(res.continueCursor).toBe(rangeEnd);
+          const left = await loadRange(cursor, res.splitCursor!);
+          const right = await loadRange(res.splitCursor!, res.continueCursor);
+          return [...left, ...right];
+        }
+        return res.page.map((d) => d.b);
+      };
+
+      expect(await loadRange(null, endCursor)).toEqual([0, 1, 2, 3, 4, 5]);
+    });
+  });
+
+  test("bounded filtered page hitting maximumRowsRead before matching preserves endCursor", async () => {
+    const t = convexTest(schema, modules);
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 8; i++) {
+        await ctx.db.insert("foo", { a: 6, b: i, c: i >= 4 ? 1 : 0 });
+      }
+      const base = stream(ctx.db, schema)
+        .query("foo")
+        .withIndex("abc", (q) => q.eq("a", 6));
+      const fullPage = await base.paginate({ cursor: null, numItems: 8 });
+      const endCursor = fullPage.continueCursor;
+
+      const filtered = base.filterWith(async (doc) => doc.c === 1);
+      const limited = await filtered.paginate({
+        cursor: null,
+        endCursor,
+        numItems: 8,
+        maximumRowsRead: 4,
+      });
+      expect(limited.page).toEqual([]);
+      expect(limited.pageStatus).toBe("SplitRequired");
+      expect(limited.splitCursor).toBeDefined();
+      expect(limited.continueCursor).toBe(endCursor);
+
+      const loadRange = async (
+        cursor: string | null,
+        rangeEnd: string,
+        depth = 0,
+      ): Promise<number[]> => {
+        expect(depth).toBeLessThan(10);
+        const res = await filtered.paginate({
+          cursor,
+          endCursor: rangeEnd,
+          numItems: 8,
+          maximumRowsRead: 4,
+        });
+        if (res.pageStatus === "SplitRequired") {
+          expect(res.continueCursor).toBe(rangeEnd);
+          const left = await loadRange(cursor, res.splitCursor!, depth + 1);
+          const right = await loadRange(
+            res.splitCursor!,
+            res.continueCursor,
+            depth + 1,
+          );
+          return [...left, ...right];
+        }
+        return res.page.map((d) => d.b);
+      };
+
+      expect(await loadRange(null, endCursor)).toEqual([4, 5, 6, 7]);
+    });
+  });
+
   test("merge orderBy streams", async () => {
     const t = convexTest(schema, modules);
     await t.run(async (ctx) => {
