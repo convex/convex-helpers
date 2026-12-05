@@ -1374,6 +1374,37 @@ describe("stream", () => {
       expect(page1.page.map(stripSystemFields)).toEqual([{ a: 1, b: 3, c: 5 }]);
     });
   });
+
+  test("collects and paginates an index with a missing nested field", async () => {
+    const schema = defineSchema({
+      tasks: defineTable({
+        schedule: v.optional(v.union(v.null(), v.object({ due: v.number() }))),
+      }).index("by_due", ["schedule.due"]),
+    });
+    const t = convexTest(schema, modules);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("tasks", { schedule: { due: 1 } });
+      await ctx.db.insert("tasks", { schedule: null });
+      await ctx.db.insert("tasks", {});
+
+      const native = await ctx.db.query("tasks").withIndex("by_due").collect();
+      const query = stream(ctx.db, schema).query("tasks").withIndex("by_due");
+      expect(await query.collect()).toEqual(native);
+
+      const first = await query.paginate({ cursor: null, numItems: 1 });
+      expect(first.page.map(stripSystemFields)).toEqual([{ schedule: null }]);
+      const rest = await query.paginate({
+        cursor: first.continueCursor,
+        numItems: 3,
+      });
+      expect(rest.page.map(stripSystemFields)).toEqual([
+        {},
+        { schedule: { due: 1 } },
+      ]);
+      expect(rest.isDone).toBe(true);
+    });
+  });
+
   test("undefined cursor serialization roundtrips", async () => {
     const schema = defineSchema({
       foo: defineTable({
