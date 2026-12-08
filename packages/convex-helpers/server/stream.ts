@@ -197,9 +197,11 @@ function getIndexKey<
   for (const field of indexFields) {
     let obj: any = doc;
     for (const subfield of field.split(".")) {
-      // Convex only indexes into plain objects: arrays, bytes and null give undefined.
+      // Convex only indexes into the own fields of plain objects: arrays, bytes,
+      // null and inherited properties such as `constructor` give undefined.
       obj =
-        Object.prototype.toString.call(obj) === "[object Object]"
+        Object.prototype.toString.call(obj) === "[object Object]" &&
+        Object.hasOwn(obj, subfield)
           ? obj[subfield]
           : undefined;
     }

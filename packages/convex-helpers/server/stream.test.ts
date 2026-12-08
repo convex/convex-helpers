@@ -1479,6 +1479,43 @@ describe("stream", () => {
     });
   });
 
+  test("paginates an index on a missing field named like an Object.prototype property", async () => {
+    const schema = defineSchema(
+      {
+        notes: defineTable({
+          constructor: v.optional(v.number()),
+          other: v.optional(v.number()),
+        })
+          .index("by_constructor", ["constructor"])
+          .index("by_other", ["other"]),
+      },
+      // convex-test's validator also reads inherited properties, so it
+      // rejects `{}` as having a function in `constructor`.
+      { schemaValidation: false },
+    );
+    const t = convexTest(schema, modules);
+    await t.run(async (ctx) => {
+      // @ts-expect-error TypeScript reads the missing `constructor` as `Function`.
+      await ctx.db.insert("notes", {});
+      // @ts-expect-error TypeScript reads the missing `constructor` as `Function`.
+      await ctx.db.insert("notes", {});
+
+      const paginate = (index: "by_constructor" | "by_other") =>
+        stream(ctx.db, schema)
+          .query("notes")
+          .withIndex(index)
+          .paginate({ cursor: null, numItems: 1 });
+      // A cursor encodes only the index key, so it matches the cursor of an
+      // ordinary missing field exactly when the key is `undefined`. Resuming
+      // from it can't be checked here: convex-test's indexes also read
+      // inherited properties, so they don't find these documents under
+      // `undefined`.
+      expect(await paginate("by_constructor")).toEqual(
+        await paginate("by_other"),
+      );
+    });
+  });
+
   test("undefined cursor serialization roundtrips", async () => {
     const schema = defineSchema({
       foo: defineTable({
