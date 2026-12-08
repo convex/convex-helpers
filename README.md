@@ -595,8 +595,7 @@ validate(vv.id("accounts"), accountId);
 validate(vv.id("accounts"), accountId, { db: ctx.db });
 ```
 
-Use `discriminatedUnion` to define a union of objects told apart by one field,
-such as the states of a state machine:
+Use `discriminatedUnion` to define a union of objects told apart by one field:
 
 ```ts
 import { discriminatedUnion } from "convex-helpers/validators";
