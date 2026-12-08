@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.139
+
+### Patch Changes
+
+- Fix stream pagination that throws when a document lacks an index field named like an `Object.prototype` property, such as `constructor` or `toString`. ([#1101](https://github.com/convex/convex-helpers/issues/1101))
+
+- Fix stream queries that throw when a nested index field has a missing or null parent. ([#1097](https://github.com/convex/convex-helpers/issues/1097))
+
 ## 0.1.138
 
 ### Patch Changes
