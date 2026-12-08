@@ -197,7 +197,10 @@ function getIndexKey<
   for (const field of indexFields) {
     let obj: any = doc;
     for (const subfield of field.split(".")) {
-      obj = obj?.[subfield];
+      obj =
+        obj !== null && typeof obj === "object" && !Array.isArray(obj)
+          ? obj[subfield]
+          : undefined;
     }
     key.push(obj);
   }
