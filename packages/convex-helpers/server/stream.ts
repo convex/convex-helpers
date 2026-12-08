@@ -197,7 +197,11 @@ function getIndexKey<
   for (const field of indexFields) {
     let obj: any = doc;
     for (const subfield of field.split(".")) {
-      obj = obj[subfield];
+      // Convex only indexes into plain objects: arrays, bytes and null give undefined.
+      obj =
+        Object.prototype.toString.call(obj) === "[object Object]"
+          ? obj[subfield]
+          : undefined;
     }
     key.push(obj);
   }

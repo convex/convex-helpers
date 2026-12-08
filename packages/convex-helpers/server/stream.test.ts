@@ -1374,6 +1374,111 @@ describe("stream", () => {
       expect(page1.page.map(stripSystemFields)).toEqual([{ a: 1, b: 3, c: 5 }]);
     });
   });
+
+  test("collects and paginates an index with a missing nested field", async () => {
+    const schema = defineSchema({
+      tasks: defineTable({
+        schedule: v.optional(v.union(v.null(), v.object({ due: v.number() }))),
+      }).index("by_due", ["schedule.due"]),
+    });
+    const t = convexTest(schema, modules);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("tasks", { schedule: { due: 1 } });
+      await ctx.db.insert("tasks", { schedule: null });
+      await ctx.db.insert("tasks", {});
+
+      const native = await ctx.db.query("tasks").withIndex("by_due").collect();
+      const query = stream(ctx.db, schema).query("tasks").withIndex("by_due");
+      expect(await query.collect()).toEqual(native);
+
+      const first = await query.paginate({ cursor: null, numItems: 1 });
+      expect(first.page.map(stripSystemFields)).toEqual([{ schedule: null }]);
+      const rest = await query.paginate({
+        cursor: first.continueCursor,
+        numItems: 3,
+      });
+      expect(rest.page.map(stripSystemFields)).toEqual([
+        {},
+        { schedule: { due: 1 } },
+      ]);
+      expect(rest.isDone).toBe(true);
+    });
+  });
+
+  test("collects and paginates an index with a non-object parent", async () => {
+    const schema = defineSchema({
+      notes: defineTable({
+        meta: v.union(
+          v.string(),
+          v.array(v.number()),
+          v.object({ length: v.number() }),
+        ),
+      }).index("by_length", ["meta.length"]),
+    });
+    const t = convexTest(schema, modules);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("notes", { meta: "abc" });
+      await ctx.db.insert("notes", { meta: [1, 2] });
+      await ctx.db.insert("notes", { meta: { length: 1 } });
+
+      const native = await ctx.db
+        .query("notes")
+        .withIndex("by_length")
+        .collect();
+      const query = stream(ctx.db, schema)
+        .query("notes")
+        .withIndex("by_length");
+      expect(await query.collect()).toEqual(native);
+
+      const first = await query.paginate({ cursor: null, numItems: 1 });
+      expect(first.page.map(stripSystemFields)).toEqual([{ meta: "abc" }]);
+      const rest = await query.paginate({
+        cursor: first.continueCursor,
+        numItems: 3,
+      });
+      expect(rest.page.map(stripSystemFields)).toEqual([
+        { meta: [1, 2] },
+        { meta: { length: 1 } },
+      ]);
+      expect(rest.isDone).toBe(true);
+    });
+  });
+
+  test("collects and paginates an index with a bytes parent", async () => {
+    const schema = defineSchema({
+      files: defineTable({
+        data: v.union(v.bytes(), v.object({ byteLength: v.number() })),
+      }).index("by_byte_length", ["data.byteLength"]),
+    });
+    const t = convexTest(schema, modules);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("files", { data: new ArrayBuffer(2) });
+      await ctx.db.insert("files", { data: { byteLength: 1 } });
+
+      const native = await ctx.db
+        .query("files")
+        .withIndex("by_byte_length")
+        .collect();
+      const query = stream(ctx.db, schema)
+        .query("files")
+        .withIndex("by_byte_length");
+      expect(await query.collect()).toEqual(native);
+
+      const first = await query.paginate({ cursor: null, numItems: 1 });
+      expect(first.page.map(stripSystemFields)).toEqual([
+        { data: new ArrayBuffer(2) },
+      ]);
+      const rest = await query.paginate({
+        cursor: first.continueCursor,
+        numItems: 2,
+      });
+      expect(rest.page.map(stripSystemFields)).toEqual([
+        { data: { byteLength: 1 } },
+      ]);
+      expect(rest.isDone).toBe(true);
+    });
+  });
+
   test("undefined cursor serialization roundtrips", async () => {
     const schema = defineSchema({
       foo: defineTable({
