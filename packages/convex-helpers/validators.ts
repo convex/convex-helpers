@@ -60,6 +60,69 @@ export const literals = <T extends Array<string | number | boolean | bigint>>(
   >;
 };
 
+type DiscriminatedMember<
+  Key extends string,
+  Tag extends string,
+  Fields extends PropertyValidators,
+> =
+  Expand<Record<Key, VLiteral<Tag>> & Fields> extends infer Members extends
+    PropertyValidators
+    ? VObject<ObjectType<Members>, Members>
+    : never;
+
+type DiscriminatedMembers<
+  Key extends string,
+  Variants extends Record<string, PropertyValidators>,
+> = {
+  [Tag in keyof Variants & string]: DiscriminatedMember<
+    Key,
+    Tag,
+    Variants[Tag]
+  >;
+}[keyof Variants & string];
+
+/**
+ * Define a union of objects that are told apart by one string field, listing
+ * each variant's name next to its other fields.
+ *
+ * ```ts
+ * state: discriminatedUnion("kind", {
+ *   waiting: { startBy: v.number() },
+ *   cold: {},
+ * })
+ * ```
+ * is equivalent to
+ * ```ts
+ * state: v.union(
+ *   v.object({ kind: v.literal("waiting"), startBy: v.number() }),
+ *   v.object({ kind: v.literal("cold") }),
+ * )
+ * ```
+ *
+ * @param key The field that holds the variant's name, e.g. "kind".
+ * @param variants The other fields of each variant, keyed by variant name.
+ * A variant may not define `key` itself.
+ * @returns A union validator with one object member per variant.
+ */
+export function discriminatedUnion<
+  Key extends string,
+  Variants extends Record<
+    string,
+    PropertyValidators & Partial<Record<Key, never>>
+  >,
+>(key: Key, variants: Variants) {
+  const members = Object.entries(variants).map(([tag, fields]) => {
+    // Spreading `fields` after the literal would silently replace the tag.
+    if (Object.hasOwn(fields, key)) {
+      throw new Error(`Variant "${tag}" may not define the "${key}" field`);
+    }
+    return v.object({ [key]: v.literal(tag), ...fields });
+  });
+  type Member = DiscriminatedMembers<Key, Variants>;
+  // Object.entries loses the variant names, so the member types are restated.
+  return v.union(...members) as unknown as VUnion<Member["type"], Member[]>;
+}
+
 /**
  * @deprecated Use `v.nullable` instead. (convex@1.30+)
  * nullable define a validator that can be the value or null more consisely.
