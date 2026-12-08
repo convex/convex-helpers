@@ -1,8 +1,15 @@
 import { v } from "convex/values";
 import { describe, expect, test, expectTypeOf } from "vitest";
-import { vRequired, type VRequired, validate, parse } from "./validators.js";
+import {
+  vRequired,
+  type VRequired,
+  validate,
+  parse,
+  discriminatedUnion,
+  addFieldsToValidator,
+} from "./validators.js";
 import type { Equals } from "./index.js";
-import type { Validator } from "convex/values";
+import type { Infer, Validator } from "convex/values";
 
 describe("validate with undefined values", () => {
   test("should skip validation for undefined values in records", () => {
@@ -354,5 +361,55 @@ describe("function handle validation", () => {
     expect(validate(v.optional(validator), undefined)).toBe(true);
     expect(validate(v.union(v.null(), validator), null)).toBe(true);
     expect(validate(v.union(v.null(), validator), "invalid")).toBe(false);
+  });
+});
+
+describe("discriminatedUnion", () => {
+  const state = discriminatedUnion("kind", {
+    waiting: { startBy: v.number() },
+    ready: { readyAt: v.number(), note: v.optional(v.string()) },
+    cold: {},
+  });
+  const handWritten = v.union(
+    v.object({ kind: v.literal("waiting"), startBy: v.number() }),
+    v.object({
+      kind: v.literal("ready"),
+      readyAt: v.number(),
+      note: v.optional(v.string()),
+    }),
+    v.object({ kind: v.literal("cold") }),
+  );
+
+  test("matches the hand-written union", () => {
+    expect((state as any).json).toEqual((handWritten as any).json);
+  });
+
+  test("infers the same type and field paths", () => {
+    expectTypeOf<Infer<typeof state>>().toEqualTypeOf<
+      Infer<typeof handWritten>
+    >();
+    expectTypeOf<(typeof state)["fieldPaths"]>().toEqualTypeOf<
+      (typeof handWritten)["fieldPaths"]
+    >();
+  });
+
+  test("works with helpers that take a union", () => {
+    const withId = addFieldsToValidator(state, { id: v.string() });
+    expectTypeOf<Infer<typeof withId>["id"]>().toEqualTypeOf<string>();
+    expect(validate(withId, { kind: "cold", id: "a" })).toBe(true);
+  });
+
+  test("accepts another tag name", () => {
+    const shape = discriminatedUnion("type", { dot: {} });
+    expectTypeOf<Infer<typeof shape>>().toEqualTypeOf<{ type: "dot" }>();
+    expect(validate(shape, { type: "dot" })).toBe(true);
+    expect(validate(shape, { type: "line" })).toBe(false);
+  });
+
+  test("rejects a variant that defines the tag field", () => {
+    expect(() =>
+      // @ts-expect-error "kind" is reserved for the variant name
+      discriminatedUnion("kind", { cold: { kind: v.string() } }),
+    ).toThrow('may not define the "kind" field');
   });
 });
