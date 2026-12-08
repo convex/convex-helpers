@@ -1444,6 +1444,41 @@ describe("stream", () => {
     });
   });
 
+  test("collects and paginates an index with a bytes parent", async () => {
+    const schema = defineSchema({
+      files: defineTable({
+        data: v.union(v.bytes(), v.object({ byteLength: v.number() })),
+      }).index("by_byte_length", ["data.byteLength"]),
+    });
+    const t = convexTest(schema, modules);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("files", { data: new ArrayBuffer(2) });
+      await ctx.db.insert("files", { data: { byteLength: 1 } });
+
+      const native = await ctx.db
+        .query("files")
+        .withIndex("by_byte_length")
+        .collect();
+      const query = stream(ctx.db, schema)
+        .query("files")
+        .withIndex("by_byte_length");
+      expect(await query.collect()).toEqual(native);
+
+      const first = await query.paginate({ cursor: null, numItems: 1 });
+      expect(first.page.map(stripSystemFields)).toEqual([
+        { data: new ArrayBuffer(2) },
+      ]);
+      const rest = await query.paginate({
+        cursor: first.continueCursor,
+        numItems: 2,
+      });
+      expect(rest.page.map(stripSystemFields)).toEqual([
+        { data: { byteLength: 1 } },
+      ]);
+      expect(rest.isDone).toBe(true);
+    });
+  });
+
   test("undefined cursor serialization roundtrips", async () => {
     const schema = defineSchema({
       foo: defineTable({
