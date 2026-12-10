@@ -52,10 +52,19 @@ import {
 
 // Zod issues can carry bigint bounds (e.g. minimum: 0n), which
 // JSON.stringify throws on. Bigint is a valid Convex value, so keep it
-// and convert the rest of the issue to plain Convex values.
+// and convert the rest of the issue to plain Convex values. Custom
+// issues can also carry params that are not Convex values at all
+// (symbols, functions), which would make the ConvexError itself fail
+// to serialize, so those leaves become strings. Bytes and non-finite
+// numbers are valid Convex values and are kept as they are.
 function issuesToConvexValue(value: unknown): Value {
   if (Array.isArray(value)) {
-    return value.map(issuesToConvexValue);
+    return value.map((entry) =>
+      entry === undefined ? null : issuesToConvexValue(entry),
+    );
+  }
+  if (value instanceof ArrayBuffer) {
+    return value;
   }
   if (value !== null && typeof value === "object") {
     const result: Record<string, Value> = {};
@@ -65,6 +74,12 @@ function issuesToConvexValue(value: unknown): Value {
       }
     }
     return result;
+  }
+  if (typeof value === "symbol") {
+    return String(value);
+  }
+  if (typeof value === "function") {
+    return "[Function]";
   }
   return value as Value;
 }
