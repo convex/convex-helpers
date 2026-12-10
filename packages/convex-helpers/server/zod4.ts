@@ -50,6 +50,40 @@ import {
   type VRequired,
 } from "../validators.js";
 
+// Zod issues can carry bigint bounds (e.g. minimum: 0n), which
+// JSON.stringify throws on. Bigint is a valid Convex value, so keep it
+// and convert the rest of the issue to plain Convex values. Custom
+// issues can also carry params that are not Convex values at all
+// (symbols, functions), which would make the ConvexError itself fail
+// to serialize, so those leaves become strings. Bytes and non-finite
+// numbers are valid Convex values and are kept as they are.
+function issuesToConvexValue(value: unknown): Value {
+  if (Array.isArray(value)) {
+    return value.map((entry) =>
+      entry === undefined ? null : issuesToConvexValue(entry),
+    );
+  }
+  if (value instanceof ArrayBuffer) {
+    return value;
+  }
+  if (value !== null && typeof value === "object") {
+    const result: Record<string, Value> = {};
+    for (const [key, entry] of Object.entries(value)) {
+      if (entry !== undefined) {
+        result[key] = issuesToConvexValue(entry);
+      }
+    }
+    return result;
+  }
+  if (typeof value === "symbol") {
+    return String(value);
+  }
+  if (typeof value === "function") {
+    return "[Function]";
+  }
+  return value as Value;
+}
+
 // #region Convex function definition with Zod
 
 /**
@@ -987,9 +1021,7 @@ function customFnBuilder(
           );
           if (!parsed.success) {
             throw new ConvexError({
-              ZodError: JSON.parse(
-                JSON.stringify(parsed.error.issues, null, 2),
-              ) as Value[],
+              ZodError: issuesToConvexValue(parsed.error.issues) as Value[],
             });
           }
           const args = parsed.data;

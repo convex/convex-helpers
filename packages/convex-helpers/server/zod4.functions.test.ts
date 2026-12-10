@@ -295,6 +295,30 @@ export const refinedArgs = zMutation({
   handler: async (_ctx, args) => args,
 });
 
+export const bigintPrice = zMutation({
+  args: { price: z.bigint().nonnegative() },
+  handler: async (_ctx, args) => args.price,
+});
+
+export const customIssueParams = zMutation({
+  args: {
+    name: z.string().superRefine((_name, ctx) => {
+      ctx.addIssue({
+        code: "custom",
+        message: "always fails",
+        params: {
+          bytes: new Uint8Array([1, 2, 3]).buffer,
+          symbol: Symbol("nope"),
+          fn: () => 1,
+          ratio: Infinity,
+          list: [undefined, Symbol("in list")],
+        },
+      });
+    }),
+  },
+  handler: async (_ctx, args) => args.name,
+});
+
 export const generateUserId = mutation({
   args: {},
   handler: async ({ db }) => {
@@ -314,6 +338,8 @@ const testApi: ApiFromModules<{
     transformAsync: typeof transformAsync;
     myComplexQuery: typeof myComplexQuery;
     refinedArgs: typeof refinedArgs;
+    bigintPrice: typeof bigintPrice;
+    customIssueParams: typeof customIssueParams;
     generateUserId: typeof generateUserId;
   };
 }>["fns"] = anyApi["zod4.functions.test"] as any;
@@ -495,6 +521,52 @@ describe("zCustomQuery, zCustomMutation, zCustomAction", () => {
           data: {
             ZodError: [
               expect.objectContaining({ message: "start must be before end" }),
+            ],
+          },
+        }),
+      );
+    });
+  });
+  describe("bigint bound validation", () => {
+    test("throws ConvexError with the issue instead of a TypeError", async () => {
+      const t = convexTest(schema, modules);
+      await expect(
+        t.mutation(testApi.bigintPrice, { price: -1n }),
+      ).rejects.toThrowError(
+        expect.objectContaining({
+          data: {
+            ZodError: [
+              expect.objectContaining({
+                code: "too_small",
+                minimum: 0n,
+                path: ["price"],
+              }),
+            ],
+          },
+        }),
+      );
+    });
+  });
+  describe("custom issue params", () => {
+    test("keeps bytes and normalizes leaves that are not Convex values", async () => {
+      const t = convexTest(schema, modules);
+      await expect(
+        t.mutation(testApi.customIssueParams, { name: "Alice" }),
+      ).rejects.toThrowError(
+        expect.objectContaining({
+          data: {
+            ZodError: [
+              expect.objectContaining({
+                code: "custom",
+                params: {
+                  bytes: new Uint8Array([1, 2, 3]).buffer,
+                  symbol: "Symbol(nope)",
+                  fn: "[Function]",
+                  // Non-finite numbers are valid Convex float64 values.
+                  ratio: Infinity,
+                  list: [null, "Symbol(in list)"],
+                },
+              }),
             ],
           },
         }),
