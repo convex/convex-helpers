@@ -295,6 +295,11 @@ export const refinedArgs = zMutation({
   handler: async (_ctx, args) => args,
 });
 
+export const bigintPrice = zMutation({
+  args: { price: z.bigint().nonnegative() },
+  handler: async (_ctx, args) => args.price,
+});
+
 export const generateUserId = mutation({
   args: {},
   handler: async ({ db }) => {
@@ -314,6 +319,7 @@ const testApi: ApiFromModules<{
     transformAsync: typeof transformAsync;
     myComplexQuery: typeof myComplexQuery;
     refinedArgs: typeof refinedArgs;
+    bigintPrice: typeof bigintPrice;
     generateUserId: typeof generateUserId;
   };
 }>["fns"] = anyApi["zod4.functions.test"] as any;
@@ -495,6 +501,26 @@ describe("zCustomQuery, zCustomMutation, zCustomAction", () => {
           data: {
             ZodError: [
               expect.objectContaining({ message: "start must be before end" }),
+            ],
+          },
+        }),
+      );
+    });
+  });
+  describe("bigint bound validation", () => {
+    test("throws ConvexError with the issue instead of a TypeError", async () => {
+      const t = convexTest(schema, modules);
+      await expect(
+        t.mutation(testApi.bigintPrice, { price: -1n }),
+      ).rejects.toThrowError(
+        expect.objectContaining({
+          data: {
+            ZodError: [
+              expect.objectContaining({
+                code: "too_small",
+                minimum: 0n,
+                path: ["price"],
+              }),
             ],
           },
         }),
