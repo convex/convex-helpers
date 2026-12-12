@@ -31,7 +31,7 @@ import type {
   VString,
   VUnion,
 } from "convex/values";
-import { asObjectValidator, v } from "convex/values";
+import { asObjectValidator, CommitTsPlaceholder, v } from "convex/values";
 import { assert } from "./index.js";
 
 /**
@@ -646,6 +646,11 @@ export function validate<T extends Validator<any, any, any>>(
           expected = "bigint";
           valid = false;
         }
+        break;
+      }
+      case "commitTs": {
+        valid =
+          typeof value === "bigint" || value instanceof CommitTsPlaceholder;
         break;
       }
       case "boolean": {
