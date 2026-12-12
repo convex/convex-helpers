@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { CommitTsPlaceholder, v } from "convex/values";
 import { describe, expect, test, expectTypeOf } from "vitest";
 import { vRequired, type VRequired, validate, parse } from "./validators.js";
 import type { Equals } from "./index.js";
@@ -316,6 +316,27 @@ describe("record validators only accept plain objects", () => {
     const nullProto = Object.create(null);
     nullProto.a = "x";
     expect(validate(record, nullProto)).toBe(true);
+  });
+});
+
+describe("commit timestamp validation", () => {
+  const validator = v.commitTs();
+
+  test("accepts committed timestamps and pending placeholders", () => {
+    const pending = new CommitTsPlaceholder();
+    expect(parse(validator, 123n)).toBe(123n);
+    expect(parse(validator, pending)).toBe(pending);
+  });
+
+  test.each([123, null, {}])("rejects %j", (value) => {
+    expect(validate(validator, value)).toBe(false);
+  });
+
+  test("reports the path of an invalid nested timestamp", () => {
+    const event = v.object({ committedAt: validator });
+    expect(() => parse(event, { committedAt: "yesterday" })).toThrow(
+      "Validator error for committedAt: Expected `commitTs`, got `string`",
+    );
   });
 });
 
