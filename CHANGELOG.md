@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.140
+
+### Patch Changes
+
+- Fix `validate` and `parse` accepting invalid values for `v.commitTs()`.
+
 ## 0.1.139
 
 ### Patch Changes
