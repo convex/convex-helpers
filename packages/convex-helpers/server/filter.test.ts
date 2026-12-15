@@ -80,3 +80,59 @@ test("filter", async () => {
     { count: 6 },
   ]);
 });
+
+test("filter take", async () => {
+  const t = convexTest(schema, modules);
+  await t.run(async (ctx) => {
+    for (let i = 0; i < 10; i++) {
+      await ctx.db.insert("tableA", { count: i });
+    }
+  });
+
+  // take(0) returns [] without reading or running the predicate, like native.
+  const zero = await t.run(async (ctx) => {
+    const seen: number[] = [];
+    const page = await filter(ctx.db.query("tableA"), (c) => {
+      seen.push(c.count);
+      return true;
+    }).take(0);
+    return { page, seen };
+  });
+  expect(zero.page).toEqual([]);
+  expect(zero.seen).toEqual([]);
+  expect(await t.run((ctx) => ctx.db.query("tableA").take(0))).toEqual([]);
+
+  // take(n) returns the first n matches and stops evaluating after that.
+  for (const n of [1, 2]) {
+    const { page, seen } = await t.run(async (ctx) => {
+      const seen: number[] = [];
+      const page = await filter(ctx.db.query("tableA"), (c) => {
+        seen.push(c.count);
+        return c.count % 2 === 1;
+      }).take(n);
+      return { page, seen };
+    });
+    expect(page.map((d) => d.count)).toEqual([1, 3].slice(0, n));
+    expect(seen).toEqual([0, 1, 2, 3].slice(0, n * 2));
+  }
+
+  // Fewer than n matches returns all of them.
+  const few = await t.run((ctx) =>
+    filter(ctx.db.query("tableA"), (c) => c.count > 6).take(5),
+  );
+  expect(few.map((d) => d.count)).toEqual([7, 8, 9]);
+
+  // Invalid n throws the same error as native take(n).
+  for (const n of [-1, 1.5, NaN, Infinity]) {
+    const native = await t
+      .run((ctx) => ctx.db.query("tableA").take(n))
+      .then(
+        () => undefined,
+        (e: Error) => e.message,
+      );
+    expect(native).toContain("must be a non-negative integer");
+    await expect(
+      t.run((ctx) => filter(ctx.db.query("tableA"), () => true).take(n)),
+    ).rejects.toThrow(native!);
+  }
+});

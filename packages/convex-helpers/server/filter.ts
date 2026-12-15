@@ -65,6 +65,13 @@ class QueryWithFilter<
     return await asyncFilter(results, this.p);
   }
   async take(n: number): Promise<DocumentByInfo<T>[]> {
+    // Match native `take(n)`.
+    if (!Number.isInteger(n) || n < 0) {
+      throw new TypeError("Arg 1 `n` to `take` must be a non-negative integer");
+    }
+    if (n === 0) {
+      return [];
+    }
     const results: DocumentByInfo<T>[] = [];
     for await (const result of this) {
       results.push(result);
