@@ -16,11 +16,6 @@
       "sourceType": "github",
       "computedHash": "30ea0d3c259df011e44ea9b70502ab272f5ac3bd1fb3672ae18489ba99b2c4ae"
     },
-    "convex-quickstart": {
-      "source": "convex/agent-skills",
-      "sourceType": "github",
-      "computedHash": "8ae9e1b02f526ea65e7895fac82af74142cd8e70e364d9dae9dbf79a296fb5ef"
-    },
     "convex-setup-auth": {
       "source": "convex/agent-skills",
       "sourceType": "github",
