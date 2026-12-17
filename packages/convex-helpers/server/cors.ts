@@ -309,9 +309,7 @@ const handleCors = ({
   /**
    * Build up the set of CORS headers
    */
-  const commonHeaders: Record<string, string> = {
-    Vary: "Origin",
-  };
+  const commonHeaders: Record<string, string> = {};
   if (allowCredentials) {
     commonHeaders["Access-Control-Allow-Credentials"] = "true";
   }
@@ -400,6 +398,7 @@ const handleCors = ({
       if (request.method === "OPTIONS") {
         const responseHeaders = new Headers({
           ...commonHeaders,
+          Vary: "Origin",
           ...(allowOrigins
             ? { "Access-Control-Allow-Origin": allowOrigins }
             : {}),
@@ -449,6 +448,8 @@ const handleCors = ({
       Object.entries(commonHeaders).forEach(([key, value]) => {
         newHeaders.set(key, value);
       });
+      // Appended, so caches still see the Vary the handler set
+      newHeaders.append("Vary", "Origin");
 
       if (debug) {
         console.log("CORS response headers", newHeaders);

@@ -357,6 +357,17 @@ describe("corsRouter fetch routes", () => {
     expect(body).toEqual({ message: "Custom allowed origins! Wow!" });
   });
 
+  test("Keeps the Vary header set by the handler", async () => {
+    const t = testWithHttp();
+    const response = await t.fetch("/ownVary", {
+      method: "GET",
+      headers: {
+        origin: "http://localhost:3000",
+      },
+    });
+    expect(response.headers.get("Vary")).toBe("Authorization, Origin");
+  });
+
   test("OPTIONS for route with custom allowedOrigins", async () => {
     const t = testWithHttp();
     const response = await t.fetch("/specialRouteOnlyForThisOrigin", {

@@ -188,4 +188,15 @@ cors.route({
   allowedOrigins: ["http://localhost:3000"],
 });
 
+/**
+ * Handler that sets its own Vary header
+ */
+cors.route({
+  path: "/ownVary",
+  method: "GET",
+  handler: httpActionGeneric(async () => {
+    return new Response(null, { headers: { Vary: "Authorization" } });
+  }),
+});
+
 export default http;
