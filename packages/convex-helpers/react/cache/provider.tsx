@@ -6,7 +6,7 @@ import type {
   FunctionReference_future,
 } from "convex/server";
 import type { FC, PropsWithChildren } from "react";
-import { createContext, useMemo } from "react";
+import { createContext, useEffect, useMemo } from "react";
 
 export const ConvexQueryCacheContext = createContext({
   registry: null as CacheRegistry | null,
@@ -35,6 +35,11 @@ export const ConvexQueryCacheProvider: FC<
     () => new CacheRegistry(convex, { debug, expiration, maxIdleEntries }),
     [convex, debug, expiration, maxIdleEntries],
   );
+  useEffect(() => {
+    return () => {
+      registry.clear();
+    };
+  }, [registry]);
   return (
     <ConvexQueryCacheContext.Provider value={{ registry }}>
       {children}
@@ -163,6 +168,26 @@ class CacheRegistry {
           cq.evictTimer = evictTimer;
         }
       }
+    }
+  }
+  /**
+   * Immediately unsubscribe all cached queries, cancel any pending eviction
+   * timers, and reset tracked subscriptions. Any later `end(id)` calls for
+   * previously registered subscriptions become no-ops.
+   */
+  clear() {
+    const entries = Array.from(this.queries.values());
+    this.queries.clear();
+    this.subs.clear();
+    this.idle = 0;
+    for (const entry of entries) {
+      if (entry.evictTimer !== null) {
+        clearTimeout(entry.evictTimer);
+        entry.evictTimer = null;
+      }
+    }
+    for (const entry of entries) {
+      entry.unsub();
     }
   }
   debug() {
