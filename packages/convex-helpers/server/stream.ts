@@ -286,9 +286,9 @@ export abstract class QueryStream<
    * and the rows scanned after the last returned document are re-scanned by the
    * next page. A page stopped before returning anything continues from the last
    * row scanned, so its cursor does name a filtered-out document. Refreshes
-   * with a fixed `endCursor` keep their existing checkpoint: if a read limit
-   * stops one early, its `continueCursor` is the last row scanned, which may be
-   * filtered out.
+   * with a fixed `endCursor` preserve `endCursor` as `continueCursor` when a
+   * read limit triggers `SplitRequired`, so splitting covers the full
+   * `(cursor, endCursor]` range without dropping rows.
    */
   filterWith(predicate: (doc: T) => Promise<boolean>): QueryStream<T> {
     const order = this.getOrder();
@@ -362,8 +362,9 @@ export abstract class QueryStream<
    * page. When a limit stops a page before it returns anything, the page
    * advances past the last group examined, even if that group still has unread
    * matching items, so those items are skipped. Refreshes with a fixed
-   * `endCursor` keep their existing checkpoint instead: a limit stops them at
-   * the last row scanned, whether or not it was returned.
+   * `endCursor` preserve `endCursor` as `continueCursor` when a read limit
+   * triggers `SplitRequired`, so splitting covers the full range without
+   * dropping rows.
    */
   distinct(distinctIndexFields: string[]): QueryStream<T> {
     return new DistinctStream(this, distinctIndexFields);
@@ -457,14 +458,15 @@ export abstract class QueryStream<
       }
       if (hitLimit || (maxRows !== undefined && page.length >= maxRows)) {
         hasMore = true;
-        // Retry work after the last result when choosing a new boundary. Keep
-        // existing progress semantics for refreshes with a fixed endCursor.
-        // Empty pages still advance; distinct uses a whole-group boundary.
-        continueCursor = serializeCursor(
-          opts.endCursor
-            ? indexKey
-            : (resultKeys.at(-1) ?? this.getPaginationKey(indexKey)),
-        );
+        if (!opts.endCursor) {
+          // Retry work after the last result when choosing a new boundary.
+          // Empty pages still advance; distinct uses a whole-group boundary.
+          // When opts.endCursor is set, keep continueCursor === opts.endCursor
+          // so usePaginatedQuery splits cover the full (cursor, endCursor] range.
+          continueCursor = serializeCursor(
+            resultKeys.at(-1) ?? this.getPaginationKey(indexKey),
+          );
+        }
         break;
       }
     }
