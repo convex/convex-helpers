@@ -987,9 +987,7 @@ function customFnBuilder(
           );
           if (!parsed.success) {
             throw new ConvexError({
-              ZodError: JSON.parse(
-                JSON.stringify(parsed.error.issues, null, 2),
-              ) as Value[],
+              ZodError: parsed.error.issues as unknown as Value[],
             });
           }
           const args = parsed.data;
