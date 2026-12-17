@@ -595,6 +595,20 @@ validate(vv.id("accounts"), accountId);
 validate(vv.id("accounts"), accountId, { db: ctx.db });
 ```
 
+Use `discriminatedUnion` to define a union of objects told apart by one field:
+
+```ts
+import { discriminatedUnion } from "convex-helpers/validators";
+
+defineTable({
+  state: discriminatedUnion("kind", {
+    waiting: { startBy: v.number() },
+    ready: { readyAt: v.number(), collectBy: v.number() },
+    cold: {},
+  }),
+}).index("by_state", ["state.kind"]);
+```
+
 ## Filter
 
 See the [guide on Stack](https://stack.convex.dev/complex-filters-in-convex)
