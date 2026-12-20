@@ -90,7 +90,6 @@ export class HttpRouterWithHono<
 > extends HttpRouter {
   private _app: HonoWithConvex<ActionCtx, Variables>;
   private _handler: PublicHttpAction;
-  private _handlerInfoCache: Map<any, { method: RoutableMethod; path: string }>;
 
   constructor(app: HonoWithConvex<ActionCtx, Variables>) {
     super();
@@ -100,7 +99,6 @@ export class HttpRouterWithHono<
     this._handler = httpActionGeneric(async (ctx, request: Request) => {
       return await app.fetch(request, ctx);
     });
-    this._handlerInfoCache = new Map();
 
     // Save reference to parent getRoutes before overriding
     const parentGetRoutes = this.getRoutes.bind(this);
@@ -186,35 +184,25 @@ export class HttpRouterWithHono<
     path: string,
     method: RoutableMethod | "HEAD",
   ): readonly [PublicHttpAction, RoutableMethod, string] | null {
+    const normalizedMethod = normalizeMethod(method);
     const match = this._app.router.match(method, path);
     if (match === null) {
-      return [this._handler, normalizeMethod(method), path] as const;
+      return [this._handler, normalizedMethod, path] as const;
     }
     // There might be multiple handlers for a route (in the case of middleware),
     // so choose the most specific one for the purposes of logging
     const handlersAndRoutes = match[0];
 
     if (!handlersAndRoutes?.length) {
-      return [this._handler, normalizeMethod(method), path] as const;
+      return [this._handler, normalizedMethod, path] as const;
     }
 
-    const mostSpecificHandler =
-      handlersAndRoutes[handlersAndRoutes.length - 1]![0][0];
-    // On the first request let's populate a lookup from handler to info
-    if (this._handlerInfoCache.size === 0) {
-      for (const r of this._app.routes) {
-        this._handlerInfoCache.set(r.handler, {
-          method: normalizeMethod(method),
-          path: r.path,
-        });
-      }
-    }
-    const info = this._handlerInfoCache.get(mostSpecificHandler);
-    if (info) {
-      return [this._handler, info.method, info.path] as const;
-    }
-
-    return [this._handler, normalizeMethod(method), path] as const;
+    const matchedRoute = handlersAndRoutes[handlersAndRoutes.length - 1]![0][1];
+    return [
+      this._handler,
+      normalizedMethod,
+      matchedRoute?.path ?? path,
+    ] as const;
   }
 }
 
