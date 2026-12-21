@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { GenericActionCtx } from "convex/server";
-import type { HonoWithConvex } from "convex-helpers/server/hono";
-import { Hono, HttpRouterWithHono } from "convex-helpers/server/hono";
+import type { HonoWithConvex } from "./hono.js";
+import { Hono, HttpRouterWithHono } from "./hono.js";
 
 describe("HttpRouterWithHono", () => {
   test("preserves each route's HTTP method after an earlier GET lookup", () => {
