@@ -119,7 +119,7 @@ function generateSchemaFromValidator(
       } else if (typeof literal === "boolean") {
         return `type: boolean\nenum:\n  - ${literal.toString()}`;
       } else if (typeof literal === "bigint") {
-        return `type: string\nenum:\n  - ${yamlString(literal.toString())}`;
+        return `type: string\nformat: int64\nenum:\n  - ${yamlString(literal.toString())}`;
       } else {
         return `type: number\nenum:\n  - ${literal!.toString()}`;
       }

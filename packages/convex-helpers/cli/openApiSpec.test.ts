@@ -319,7 +319,7 @@ test("int64 fields and literals generate the wire shape for each side", () => {
   expect(schemas["Response_orders.refund"].properties.value.properties).toEqual(
     {
       cents: { type: "string", format: "int64" },
-      version: { type: "string", enum: ["2"] },
+      version: { type: "string", format: "int64", enum: ["2"] },
       updatedAt: { type: "string", format: "int64" },
       zero: { type: "number", enum: [0] },
     },
