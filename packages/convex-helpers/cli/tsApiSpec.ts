@@ -1,6 +1,10 @@
 import fs from "fs";
 import { Command, Option } from "commander";
-import type { ValidatorJSON, RecordKeyValidatorJSON } from "convex/values";
+import {
+  jsonToConvex,
+  type ValidatorJSON,
+  type RecordKeyValidatorJSON,
+} from "convex/values";
 import chalk from "chalk";
 import type { FunctionSpec } from "./utils.js";
 import { getFunctionSpec } from "./utils.js";
@@ -86,12 +90,16 @@ function generateArgsType(argsJson: ValidatorJSON): string {
       return "ArrayBuffer";
     case "any":
       return "any";
-    case "literal":
-      if (typeof argsJson.value === "string") {
-        return JSON.stringify(argsJson.value);
+    case "literal": {
+      const literal = jsonToConvex(argsJson.value);
+      if (typeof literal === "string") {
+        return JSON.stringify(literal);
+      } else if (typeof literal === "bigint") {
+        return `${literal}n`;
       } else {
-        return argsJson.value!.toString();
+        return literal!.toString();
       }
+    }
     case "id":
       return `Id<"${argsJson.tableName}">`;
     case "array":

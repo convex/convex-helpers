@@ -1,6 +1,6 @@
 import fs from "fs";
 import { Command, Option } from "commander";
-import type { ValidatorJSON } from "convex/values";
+import { jsonToConvex, type ValidatorJSON } from "convex/values";
 import chalk from "chalk";
 import type { AnalyzedFunction, FunctionSpec } from "./utils.js";
 import { getFunctionSpec } from "./utils.js";
@@ -59,9 +59,25 @@ export const openApiSpec = new Command("open-api-spec")
   });
 
 // The HTTP API takes args in the shape `convexToJson` produces, where bytes are
-// `{ "$bytes": "<base64>" }`, but returns values in its `json` export format,
-// where bytes are a plain base64 string.
+// `{ "$bytes": "<base64>" }` and int64s are `{ "$integer": "<base64>" }`, but
+// returns values in its `json` export format, where bytes are a plain base64
+// string and int64s are a base 10 string.
 type Side = "args" | "value";
+
+function encodedArgSchema(key: string, literal?: string): string {
+  return [
+    "type: object",
+    "required:",
+    `  - ${key}`,
+    "properties:",
+    `  ${key}:`,
+    "    type: string",
+    "    format: byte",
+    ...(literal === undefined
+      ? []
+      : ["    enum:", `      - ${yamlString(literal)}`]),
+  ].join("\n");
+}
 
 function generateSchemaFromValidator(
   validatorJson: ValidatorJSON,
@@ -75,7 +91,9 @@ function generateSchemaFromValidator(
       return "type: number";
     case "bigint":
     case "commitTs":
-      return "type: integer\nformat: int64";
+      return side === "args"
+        ? encodedArgSchema("$integer")
+        : "type: string\nformat: int64";
     case "boolean":
       return "type: boolean";
     case "string":
@@ -84,26 +102,28 @@ function generateSchemaFromValidator(
       return "type: string\npattern: ^function://";
     case "bytes":
       return side === "args"
-        ? [
-            "type: object",
-            "required:",
-            "  - $bytes",
-            "properties:",
-            "  $bytes:",
-            "    type: string",
-            "    format: byte",
-          ].join("\n")
+        ? encodedArgSchema("$bytes")
         : "type: string\nformat: byte";
     case "any":
       return "{}";
-    case "literal":
-      if (typeof validatorJson.value === "string") {
-        return `type: string\nenum:\n  - ${yamlString(validatorJson.value)}`;
-      } else if (typeof validatorJson.value === "boolean") {
-        return `type: boolean\nenum:\n  - ${validatorJson.value.toString()}`;
-      } else {
-        return `type: number\nenum:\n  - ${validatorJson.value!.toString()}`;
+    case "literal": {
+      const { value } = validatorJson;
+      // Bigint and -0 literals are `{ "$integer" | "$float": "<base64>" }` here.
+      if (side === "args" && typeof value === "object" && value !== null) {
+        const [key, encoded] = Object.entries(value)[0]!;
+        return encodedArgSchema(key, encoded as string);
       }
+      const literal = jsonToConvex(value);
+      if (typeof literal === "string") {
+        return `type: string\nenum:\n  - ${yamlString(literal)}`;
+      } else if (typeof literal === "boolean") {
+        return `type: boolean\nenum:\n  - ${literal.toString()}`;
+      } else if (typeof literal === "bigint") {
+        return `type: string\nenum:\n  - ${yamlString(literal.toString())}`;
+      } else {
+        return `type: number\nenum:\n  - ${literal!.toString()}`;
+      }
+    }
     case "id":
       return `type: string\ndescription: ID from table "${validatorJson.tableName}"`;
     case "array":

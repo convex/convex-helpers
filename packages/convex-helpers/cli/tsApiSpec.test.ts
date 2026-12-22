@@ -1,3 +1,4 @@
+import { v } from "convex/values";
 import * as ts from "typescript";
 import { expect, test } from "vitest";
 import { FUNCTIONS_JSON, JS_API } from "./functions.test.js";
@@ -104,6 +105,34 @@ test("string literals keep their exact value in generated types", () => {
   expect(code).toContain('format: "12\\" vinyl"');
   expect(code).toContain('path?: "C:\\\\temp"');
   expect(code).toContain('"line one\\nline two"');
+});
+
+test("bigint literals are bigints in generated types", () => {
+  const validator = v.object({
+    version: v.union(v.literal(2n), v.literal(-1n)),
+  });
+  const { json } = validator as unknown as { json: unknown };
+  const spec = JSON.parse(
+    JSON.stringify({
+      url: "https://test-convex-url.convex.cloud",
+      functions: [
+        {
+          functionType: "Mutation",
+          identifier: "orders.js:refund",
+          visibility: { kind: "public" },
+          args: json,
+          returns: { type: "null" },
+        },
+      ],
+    }),
+  );
+  const code = generateApiSpec(spec, false);
+  expect(code).toContain("version: 2n | -1n");
+  const result = ts.transpileModule(code, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+    reportDiagnostics: true,
+  });
+  expect(result.diagnostics).toEqual([]);
 });
 
 test("field and module names that aren't identifiers are quoted", () => {
