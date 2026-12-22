@@ -405,6 +405,11 @@ type DocumentByNameOrSystem<
       ? SystemDataModel[TableName]["document"]
       : never;
 
+// Reads a field path, which can point inside nested objects, e.g. "owner.userId".
+function getField(doc: any, fieldPath: string): unknown {
+  return fieldPath.split(".").reduce((value, field) => value?.[field], doc);
+}
+
 // many-to-many via lookup table
 /**
  * Get related documents by using a join table.
@@ -456,7 +461,7 @@ export async function getManyVia<
   return await asyncMap(
     await getManyFrom(db, table, index, value, ...fieldArg),
     async (link: DocumentByName<DataModel, JoinTableName>) => {
-      const id = link[toField] as GenericId<TargetTableName>;
+      const id = getField(link, toField) as GenericId<TargetTableName>;
       try {
         // eslint-disable-next-line @convex-dev/explicit-table-ids -- table not available here
         return (await db.get(id)) as any;
@@ -518,7 +523,7 @@ export async function getManyViaOrThrow<
   return await asyncMap(
     await getManyFrom(db, table, index, value, ...fieldArg),
     async (link: DocumentByName<DataModel, JoinTableName>) => {
-      const id = link[toField] as GenericId<TargetTableName>;
+      const id = getField(link, toField) as GenericId<TargetTableName>;
       try {
         return nullThrows(
           // eslint-disable-next-line @convex-dev/explicit-table-ids -- table not available here

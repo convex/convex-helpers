@@ -39,6 +39,10 @@ const schema = defineSchema({
     postId: v.id("posts"),
     fileId: v.id("_storage"),
   }).index("postId", ["postId"]),
+  postReviews: defineTable({
+    postId: v.id("posts"),
+    reviewer: v.object({ userId: v.id("users") }),
+  }).index("postId", ["postId"]),
 });
 
 describe("getOrThrow", () => {
@@ -857,5 +861,53 @@ describe("getManyViaOrThrow", () => {
     });
 
     expect(tags).toEqual([]);
+  });
+});
+
+describe("nested ID field", () => {
+  test("getManyVia and getManyViaOrThrow find documents", async () => {
+    const t = convexTest(schema, modules);
+
+    const { postId, reviewerId } = await t.run(async (ctx) => {
+      const authorId = await ctx.db.insert("users", {
+        name: "Yara",
+        email: "yara@example.com",
+      });
+      const reviewerId = await ctx.db.insert("users", {
+        name: "Zoe",
+        email: "zoe@example.com",
+      });
+      const postId = await ctx.db.insert("posts", {
+        title: "Reviewed Post",
+        content: "Content",
+        authorId,
+      });
+      await ctx.db.insert("postReviews", {
+        postId,
+        reviewer: { userId: reviewerId },
+      });
+      return { postId, reviewerId };
+    });
+
+    const { viaResult, orThrowResult } = await t.run(async (ctx) => ({
+      viaResult: await getManyVia(
+        ctx.db,
+        "postReviews",
+        "reviewer.userId",
+        "postId",
+        postId,
+      ),
+      orThrowResult: await getManyViaOrThrow(
+        ctx.db,
+        "postReviews",
+        "reviewer.userId",
+        "postId",
+        postId,
+      ),
+    }));
+
+    const expected = [{ _id: reviewerId, name: "Zoe" }];
+    expect(viaResult).toMatchObject(expected);
+    expect(orThrowResult).toMatchObject(expected);
   });
 });
