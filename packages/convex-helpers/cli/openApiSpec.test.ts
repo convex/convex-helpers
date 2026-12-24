@@ -2,6 +2,7 @@ import fs from "fs";
 import { expect, test } from "vitest";
 import { generateOpenApiSpec } from "./openApiSpec.js";
 import { execSync } from "child_process";
+import { v } from "convex/values";
 import { parse } from "yaml";
 import { FUNCTIONS_JSON, OPEN_API_SPEC } from "./functions.test.js";
 
@@ -267,3 +268,69 @@ test("field names that aren't plain YAML scalars are quoted", () => {
   expect(Object.keys(args.properties)).toEqual(keys);
   expect(args.required).toEqual(keys);
 });
+
+// Int64s go in as `{ "$integer": "<base64>" }` and come back from the `json`
+// output format as a base 10 string. A -0 literal goes in as `{ "$float": ... }`.
+test("int64 fields and literals generate the wire shape for each side", () => {
+  const validator = v.object({
+    cents: v.int64(),
+    version: v.literal(2n),
+    updatedAt: v.commitTs(),
+    zero: v.literal(-0),
+  });
+  const { json } = validator as unknown as { json: unknown };
+  const functionsJson = JSON.stringify({
+    url: "https://test-convex-url.convex.cloud",
+    functions: [
+      {
+        args: json,
+        functionType: "Mutation",
+        identifier: "orders.js:refund",
+        returns: json,
+        visibility: { kind: "public" },
+      },
+    ],
+  });
+  const apiSpec = generateOpenApiSpec(JSON.parse(functionsJson), true);
+  const schemas = parse(apiSpec).components.schemas;
+
+  const encodedInt64 = {
+    type: "object",
+    required: ["$integer"],
+    properties: { $integer: { type: "string", format: "byte" } },
+  };
+  expect(schemas["Request_orders.refund"].properties.args.properties).toEqual({
+    cents: encodedInt64,
+    version: {
+      ...encodedInt64,
+      properties: {
+        $integer: { type: "string", format: "byte", enum: ["AgAAAAAAAAA="] },
+      },
+    },
+    updatedAt: encodedInt64,
+    zero: {
+      type: "object",
+      required: ["$float"],
+      properties: {
+        $float: { type: "string", format: "byte", enum: ["AAAAAAAAAIA="] },
+      },
+    },
+  });
+  expect(schemas["Response_orders.refund"].properties.value.properties).toEqual(
+    {
+      cents: { type: "string", format: "int64" },
+      version: { type: "string", format: "int64", enum: ["2"] },
+      updatedAt: { type: "string", format: "int64" },
+      zero: { type: "number", enum: [0] },
+    },
+  );
+
+  const testFileName = "openApiSpec.int64.test.yaml";
+  fs.writeFileSync(testFileName, apiSpec, "utf-8");
+  try {
+    const output = execSync(`npx redocly lint ${testFileName} --format='json'`);
+    expect(JSON.parse(output.toString())["totals"]).toHaveProperty("errors", 0);
+  } finally {
+    fs.unlinkSync(testFileName);
+  }
+}, 10000);
