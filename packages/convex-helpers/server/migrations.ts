@@ -357,7 +357,7 @@ export function makeMigration<
           if (existing) {
             if (existing.table !== table) {
               throw new Error(
-                "Table mismatch: ${existing.table} !== ${table}. " +
+                `Table mismatch: ${existing.table} !== ${table}. ` +
                   "Did you run a migration with the wrong function name?",
               );
             }
@@ -404,7 +404,7 @@ export function makeMigration<
           if (args.dryRun) {
             // Throwing an error rolls back the transaction
             for (const before of page) {
-              const after = await ctx.db.get(table, page[0]!._id as any);
+              const after = await ctx.db.get(table, before._id as any);
               if (JSON.stringify(before) === JSON.stringify(after)) {
                 continue;
               }
@@ -600,7 +600,8 @@ export type MigrationStatus<TableName extends string> = (
  * @param migrationTable Where the migration state is stored.
  *   Should match the argument to {@link makeMigration}, if set.
  * @param migrations The migrations to get the status of. Defaults to all.
- * @returns The status of the migrations, in the order of the input.
+ * @returns The status of the migrations, in the order of the input. Without
+ *   `migrations`, the latest ones, oldest first.
  */
 export async function getStatus<
   DataModel extends GenericDataModel,
@@ -631,13 +632,16 @@ export async function getStatus<
             isDone: false as const,
           },
       )
-    : ((await ctx.db
-        .query(migrationTable)
-        .order("desc")
-        .take(limit ?? 10)) as MigrationMetadataDoc<MigrationTable>[]);
+    : // The latest migrations, oldest first.
+      (
+        (await ctx.db
+          .query(migrationTable)
+          .order("desc")
+          .take(limit ?? 10)) as MigrationMetadataDoc<MigrationTable>[]
+      ).reverse();
 
   return Promise.all(
-    docs.reverse().map(async (migration) => {
+    docs.map(async (migration) => {
       const { workerId, isDone } = migration;
       if (isDone) return migration;
       const worker =
