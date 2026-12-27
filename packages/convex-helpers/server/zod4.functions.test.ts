@@ -26,7 +26,7 @@ import {
   convexToZodFields,
 } from "./zod4.js";
 import { z } from "zod/v4";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { NoOp } from "./customFunctions.js";
 
 const schema = defineSchema({
@@ -295,6 +295,42 @@ export const refinedArgs = zMutation({
   handler: async (_ctx, args) => args,
 });
 
+const zMutationOnArgsError = zCustomMutation(mutation, {
+  args: {},
+  input: async () => ({ ctx: {}, args: {} }),
+  onArgsError: (error, { args }) => {
+    throw new ConvexError({
+      code: "INVALID_ARGS",
+      issues: error.issues
+        .slice(0, 20)
+        .map(({ path, message }) => ({ path: path.map(String), message })),
+      sawArgs: args as any,
+    });
+  },
+});
+
+export const onArgsErrorMutation = zMutationOnArgsError({
+  args: { name: z.string() },
+  skipConvexValidation: true,
+  handler: async (_ctx, args) => args,
+});
+
+export const onArgsErrorCalls: { hasDb: boolean; args: unknown }[] = [];
+const zQueryOnArgsErrorReturns = zCustomQuery(query, {
+  args: {},
+  input: async () => ({ ctx: {}, args: {} }),
+  onArgsError: async (_error, { ctx, args }) => {
+    onArgsErrorCalls.push({ hasDb: !!ctx.db, args });
+    // Returning instead of throwing falls back to the default error.
+  },
+});
+
+export const onArgsErrorReturnsQuery = zQueryOnArgsErrorReturns({
+  args: { name: z.string() },
+  skipConvexValidation: true,
+  handler: async (_ctx, args) => args,
+});
+
 export const generateUserId = mutation({
   args: {},
   handler: async ({ db }) => {
@@ -314,6 +350,8 @@ const testApi: ApiFromModules<{
     transformAsync: typeof transformAsync;
     myComplexQuery: typeof myComplexQuery;
     refinedArgs: typeof refinedArgs;
+    onArgsErrorMutation: typeof onArgsErrorMutation;
+    onArgsErrorReturnsQuery: typeof onArgsErrorReturnsQuery;
     generateUserId: typeof generateUserId;
   };
 }>["fns"] = anyApi["zod4.functions.test"] as any;
@@ -480,6 +518,42 @@ describe("zCustomQuery, zCustomMutation, zCustomAction", () => {
           },
         }),
       );
+    });
+  });
+  describe("onArgsError", () => {
+    test("hook can map the validation error", async () => {
+      const t = convexTest(schema, modules);
+      await expect(
+        t.mutation(testApi.onArgsErrorMutation, { name: 123 } as any),
+      ).rejects.toThrowError(
+        expect.objectContaining({
+          data: {
+            code: "INVALID_ARGS",
+            issues: [expect.objectContaining({ path: ["name"] })],
+            sawArgs: { name: 123 },
+          },
+        }),
+      );
+      // Valid args still reach the handler.
+      expect(
+        await t.mutation(testApi.onArgsErrorMutation, { name: "Alice" }),
+      ).toEqual({ name: "Alice" });
+    });
+    test("hook returning falls back to the default error", async () => {
+      const t = convexTest(schema, modules);
+      onArgsErrorCalls.length = 0;
+      await expect(
+        t.query(testApi.onArgsErrorReturnsQuery, { name: 123 } as any),
+      ).rejects.toThrowError(
+        expect.objectContaining({
+          data: {
+            ZodError: expect.arrayContaining([
+              expect.objectContaining({ code: "invalid_type", path: ["name"] }),
+            ]),
+          },
+        }),
+      );
+      expect(onArgsErrorCalls).toEqual([{ hasDb: true, args: { name: 123 } }]);
     });
   });
   describe("object schema as args", () => {
