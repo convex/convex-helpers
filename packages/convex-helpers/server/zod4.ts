@@ -53,6 +53,53 @@ import {
 // #region Convex function definition with Zod
 
 /**
+ * A {@link Customization} for the Zod function builders, with an optional
+ * hook for mapping argument validation errors.
+ *
+ * By default, when a function's arguments fail its Zod schema, the builder
+ * throws `ConvexError({ ZodError: <issues> })`. If your app has its own
+ * error contract with clients, `onArgsError` lets you decide what to throw
+ * instead:
+ *
+ * ```ts
+ * const zMutation = zCustomMutation(mutation, {
+ *   args: {},
+ *   input: async () => ({ ctx: {}, args: {} }),
+ *   onArgsError: (error, { ctx, args }) => {
+ *     throw new ConvexError({
+ *       code: "INVALID_ARGS",
+ *       issues: error.issues
+ *         .slice(0, 20)
+ *         .map(({ path, message }) => ({ path: path.map(String), message })),
+ *     });
+ *   },
+ * });
+ * ```
+ *
+ * If the hook returns instead of throwing, the default
+ * `ConvexError({ ZodError })` is thrown. The `args` passed to the hook are
+ * the raw (unvalidated) function arguments.
+ */
+export type ZodCustomization<
+  Ctx extends Record<string, any>,
+  CustomArgsValidator extends PropertyValidators,
+  CustomCtx extends Record<string, any>,
+  CustomMadeArgs extends Record<string, any>,
+  ExtraArgs extends Record<string, any> = Record<string, any>,
+> = Customization<
+  Ctx,
+  CustomArgsValidator,
+  CustomCtx,
+  CustomMadeArgs,
+  ExtraArgs
+> & {
+  onArgsError?: (
+    error: zCore.$ZodError,
+    info: { ctx: Ctx; args: Record<string, unknown> },
+  ) => void | Promise<void>;
+};
+
+/**
  * zCustomQuery is like customQuery, but allows validation via zod.
  * You can define custom behavior on top of `query` or `internalQuery`
  * by passing a function that modifies the ctx and args. Or NoOp to do nothing.
@@ -115,7 +162,7 @@ export function zCustomQuery<
   ExtraArgs extends Record<string, any> = object,
 >(
   query: QueryBuilder<DataModel, Visibility>,
-  customization: Customization<
+  customization: ZodCustomization<
     GenericQueryCtx<DataModel>,
     CustomArgsValidator,
     CustomCtx,
@@ -197,7 +244,7 @@ export function zCustomMutation<
   ExtraArgs extends Record<string, any> = object,
 >(
   mutation: MutationBuilder<DataModel, Visibility>,
-  customization: Customization<
+  customization: ZodCustomization<
     GenericMutationCtx<DataModel>,
     CustomArgsValidator,
     CustomCtx,
@@ -279,7 +326,7 @@ export function zCustomAction<
   ExtraArgs extends Record<string, any> = object,
 >(
   action: ActionBuilder<DataModel, Visibility>,
-  customization: Customization<
+  customization: ZodCustomization<
     GenericActionCtx<DataModel>,
     CustomArgsValidator,
     CustomCtx,
@@ -923,7 +970,10 @@ export type CustomBuilder<
 
 function customFnBuilder(
   builder: (args: any) => any,
-  customization: Customization<any, any, any, any, any>,
+  customization: Omit<Customization<any, any, any, any, any>, "input"> & {
+    input: (...args: any[]) => any;
+    onArgsError?: ZodCustomization<any, any, any, any, any>["onArgsError"];
+  },
 ) {
   // Most of the code in here is identical to customFnBuilder in zod3.ts.
   // If making changes, please keep zod3.ts in sync.
@@ -986,6 +1036,12 @@ function customFnBuilder(
             rawArgs,
           );
           if (!parsed.success) {
+            // Let the customization map the error to the app's own error
+            // contract. If the hook returns, fall through to the default.
+            await customization.onArgsError?.(parsed.error, {
+              ctx,
+              args: rawArgs,
+            });
             throw new ConvexError({
               ZodError: JSON.parse(
                 JSON.stringify(parsed.error.issues, null, 2),
