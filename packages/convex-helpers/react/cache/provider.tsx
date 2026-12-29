@@ -58,7 +58,7 @@ export type ConvexQueryCacheOptions = {
    * How many "extra" idle query subscriptions are allowed to remain
    * connected to your convex backend.
    *
-   * @default Infinity
+   * @default 250
    */
   maxIdleEntries?: number;
 
