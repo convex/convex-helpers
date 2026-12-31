@@ -32,7 +32,7 @@ jobs:
           persist-credentials: false
       - name: Generate changeset status
         id: status
-        uses: changesets/action/pr-status@22ccf9aa43179fe9e27dc62e575971d28cce197c # v2.0.0
+        uses: changesets/action/pr-status@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
 
   comment:
     needs: status
@@ -42,7 +42,7 @@ jobs:
       pull-requests: write
     steps:
       - name: Create or update the reminder
-        uses: changesets/action/pr-comment@22ccf9aa43179fe9e27dc62e575971d28cce197c # v2.0.0
+        uses: changesets/action/pr-comment@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
         with:
           body: |
             ${{ needs.status.outputs.comment-body }}
