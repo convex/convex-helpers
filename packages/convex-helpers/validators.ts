@@ -733,9 +733,7 @@ export function validate<T extends Validator<any, any, any>>(
           break;
         }
         if (!isSimpleObject(value)) {
-          const prototype = Object.getPrototypeOf(value);
-          expected =
-            (prototype?.constructor?.name ?? typeof prototype) || "object";
+          got = Object.getPrototypeOf(value)?.constructor?.name || typeof value;
           valid = false;
           break;
         }

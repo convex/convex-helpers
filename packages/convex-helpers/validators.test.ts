@@ -319,6 +319,28 @@ describe("record validators only accept plain objects", () => {
   });
 });
 
+describe("object validators report class instances as the received value", () => {
+  class Custom {}
+
+  test.each([
+    [new Date(), "Date"],
+    [new Map(), "Map"],
+    [["a"], "Array"],
+    [new Custom(), "Custom"],
+  ])("for %o", (value, name) => {
+    expect(() => validate(v.object({}), value, { throw: true })).toThrow(
+      `Validator error: Expected \`object\`, got \`${name}\``,
+    );
+  });
+
+  test("includes the path of a nested field", () => {
+    const validator = v.object({ range: v.object({}) });
+    expect(() =>
+      validate(validator, { range: new Date() }, { throw: true }),
+    ).toThrow("Validator error for range: Expected `object`, got `Date`");
+  });
+});
+
 describe("commit timestamp validation", () => {
   const validator = v.commitTs();
 
