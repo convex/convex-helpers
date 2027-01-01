@@ -9,14 +9,21 @@ import * as vbt from "./valibot.js";
 import type { Equals } from "../index.js";
 import { validate } from "../validators.js";
 
-const { anyApi, defineSchema, defineTable, mutationGeneric, queryGeneric } =
-  srv;
+const {
+  actionGeneric,
+  anyApi,
+  defineSchema,
+  defineTable,
+  mutationGeneric,
+  queryGeneric,
+} = srv;
 const { v, ConvexError } = cv;
 const {
   valibotOutputToConvex,
   valibotOutputToConvexFields,
   valibotToConvex,
   valibotToConvexFields,
+  vbCustomAction,
   vbCustomMutation,
   vbCustomQuery,
   vbid,
@@ -406,8 +413,10 @@ const schema = defineSchema({
 type DataModel = srv.DataModelFromSchemaDefinition<typeof schema>;
 type Queries = srv.QueryBuilder<DataModel, "public">;
 type Mutations = srv.MutationBuilder<DataModel, "public">;
+type Actions = srv.ActionBuilder<DataModel, "public">;
 const query = queryGeneric as Queries;
 const mutation = mutationGeneric as Mutations;
+const action = actionGeneric as Actions;
 const vbQuery = vbCustomQuery(query, NoOp);
 
 export const testQuery = vbQuery({
@@ -504,6 +513,15 @@ export const customizedMutation = customizedBuilder({
     message: `${ctx.token}:${args.name}:${args.injected}`,
     injected: args.injected,
   }),
+});
+const actionBuilder = vbCustomAction(
+  action,
+  customCtx(async () => ({ greeting: "hello" as const })),
+);
+export const testAction = actionBuilder({
+  args: { name: vb.pipe(vbString, vb.trim(), vb.minLength(2)) },
+  handler: async (ctx, args) => ({ message: `${ctx.greeting}, ${args.name}` }),
+  returns: { message: vbString, status: vb.optional(vbString, "sent") },
 });
 export const skippedValidation = vbQuery({
   args: { name: vbString, badReturn: vb.optional(vb.boolean(), false) },
@@ -674,6 +692,27 @@ describe("Convex functions with Valibot", () => {
     });
     const users = await t.run((ctx) => ctx.db.query("users").collect());
     expect(users.map((u) => u.name)).toEqual(["tok|Alice|tok:Alice:injected"]);
+  });
+  test("vbCustomAction", async () => {
+    expect(await t.action(testApi.testAction, { name: " Bob " })).toEqual({
+      message: "hello, Bob",
+      status: "sent",
+    });
+    await expectRejectIssue(t.action(testApi.testAction, { name: " B " }), {
+      kind: "validation",
+      type: "min_length",
+      path: ["name"],
+    });
+    type Ctx = vbt.VbCustomCtx<typeof actionBuilder>;
+    expectTypeOf<Ctx["greeting"]>().toEqualTypeOf<"hello">();
+    expectTypeOf<Ctx["runAction"]>().toEqualTypeOf<
+      srv.GenericActionCtx<DataModel>["runAction"]
+    >();
+    expectTypeOf<FnArgs<"testAction">>().toEqualTypeOf<{ name: string }>();
+    expectTypeOf<FnRet<"testAction">>().toEqualTypeOf<{
+      message: string;
+      status: string;
+    }>();
   });
   test("skipConvexValidation still runs Valibot", async () => {
     expect(
