@@ -1,6 +1,11 @@
 // Compile against the published entrypoints, never the package's source files.
 import { convexToZod as convexToZod3 } from "convex-helpers/server/zod3";
 import { convexToZod as convexToZod4 } from "convex-helpers/server/zod4";
+import {
+  valibotOutputToConvex,
+  valibotToConvex,
+  vbid,
+} from "convex-helpers/server/valibot";
 import { parse, vRequired } from "convex-helpers/validators";
 import { crud } from "convex-helpers/server/crud";
 import { stream } from "convex-helpers/server/stream";
@@ -25,6 +30,7 @@ import type {
 } from "convex/server";
 import { v } from "convex/values";
 import type { GenericId } from "convex/values";
+import * as vb from "valibot";
 
 const tables = {
   users: defineTable({ name: v.string(), age: v.optional(v.number()) }).index(
@@ -148,4 +154,19 @@ export function checkFunctionHandles(value: unknown) {
   const optional = v.optional(signature);
   expectType<Handle | undefined>(convexToZod3(optional).parse(value));
   expectType<Handle | undefined>(convexToZod4(optional).parse(value));
+}
+
+export function checkValibot(userId: GenericId<"users">) {
+  const schema = vb.object({
+    userId: vbid("users"),
+    name: vb.optional(vb.pipe(vb.string(), vb.minLength(1)), "Ada"),
+  });
+  const _input = valibotToConvex(schema);
+  const _output = valibotOutputToConvex(schema);
+  expectType<typeof _input.type>({ userId });
+  expectType<string>((null! as typeof _output.type).name);
+  // @ts-expect-error Defaults must be required in the output.
+  expectType<typeof _output.type>({ userId });
+  // @ts-expect-error IDs must still belong to the selected table.
+  expectType<typeof _input.type>({ userId: "id" as GenericId<"events"> });
 }

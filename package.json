@@ -111,6 +111,10 @@
       "types": "./dist/server/triggers.d.ts",
       "default": "./dist/server/triggers.js"
     },
+    "./server/valibot": {
+      "types": "./dist/server/valibot.d.ts",
+      "default": "./dist/server/valibot.js"
+    },
     "./server/zod": {
       "types": "./dist/server/zod.d.ts",
       "default": "./dist/server/zod.js"
@@ -183,6 +187,7 @@
     "prettier": "^3.0.0",
     "react": "^17.0.2 || ^18.0.0 || ^19.0.0",
     "typescript": "^5.5 || ^6.0.0 || ^7.0.0",
+    "valibot": "^1.0.0",
     "zod": "^3.25.0 || ^4.0.0"
   },
   "peerDependenciesMeta": {
@@ -196,6 +201,9 @@
       "optional": true
     },
     "typescript": {
+      "optional": true
+    },
+    "valibot": {
       "optional": true
     },
     "zod": {
@@ -250,6 +258,7 @@
     "typescript": "npm:@typescript/typescript6@6.0.2",
     "typescript-eslint": "8.66.0",
     "usehooks-ts": "3.1.1",
+    "valibot": "1.6.0",
     "vite": "8.2.0",
     "vitest": "5.0.0",
     "yaml": "2.9.0",

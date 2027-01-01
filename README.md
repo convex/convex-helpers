@@ -20,6 +20,7 @@ Table of contents:
 - [Richer useQuery](#richer-usequery)
 - [Row-level security](#row-level-security)
 - [Zod Validation](#zod-validation)
+- [Valibot Validation](#valibot-validation)
 - [Hono for advanced HTTP endpoint definitions](#hono-for-advanced-http-endpoint-definitions)
 - [CRUD utilities](#crud-utilities)
 - [Validator utilities](#validator-utilities)
@@ -446,6 +447,58 @@ Use `zid("tableName")` for document IDs, `zCommitTs()` for commit timestamps
 has no equivalent for these, so when the Zod schema is converted to a Convex
 validator (for function arguments, return values, or `zodToConvex`), these
 helpers become `v.id("tableName")`, `v.commitTs()`, and `v.function()`.
+
+## Valibot Validation
+
+If you prefer [Valibot](https://valibot.dev) (1.0 or later), you can use its
+schemas to validate the arguments and return values of your functions.
+
+Example:
+
+```js
+import * as vb from "valibot";
+import { vbCustomQuery, vbid } from "convex-helpers/server/valibot";
+import { NoOp } from "convex-helpers/server/customFunctions";
+import { query } from "./_generated/server";
+
+// Define this once - and customize like you would customQuery
+const valibotQuery = vbCustomQuery(query, NoOp);
+
+export const myComplexQuery = valibotQuery({
+  args: {
+    userId: vbid("users"),
+    email: vb.pipe(vb.string(), vb.email()),
+    num: vb.pipe(vb.number(), vb.minValue(0)),
+    nullableBigint: vb.nullable(vb.bigint()),
+    boolWithDefault: vb.optional(vb.boolean(), true),
+    array: vb.array(vb.string()),
+    optionalObject: vb.optional(vb.object({ a: vb.string(), b: vb.number() })),
+    variant: vb.variant("kind", [
+      vb.object({ kind: vb.literal("a"), a: vb.string() }),
+      vb.object({ kind: vb.literal("b"), b: vb.number() }),
+    ]),
+    picklist: vb.picklist(["a", "b"]),
+    length: vb.pipe(
+      vb.string(),
+      vb.transform((s) => s.length),
+    ),
+  },
+  handler: async (ctx, args) => {
+    //... args at this point has been validated and has the types of what
+    // Valibot parses the values into.
+    // e.g. boolWithDefault is `bool` but has an input type `bool | undefined`.
+  },
+});
+```
+
+There are also `vbCustomMutation` and `vbCustomAction`. When the arguments are
+invalid, the function throws a `ConvexError` with `{ ValibotError: issues }` as
+its data.
+
+To convert schemas yourself, e.g. to define a table, use `valibotToConvex` for
+what a schema accepts, and `valibotOutputToConvex` for what it returns after
+transformations and defaults. Use `vbid("tableName")` for document IDs: it
+becomes `v.id("tableName")`, while other `vb.custom()` schemas become `v.any()`.
 
 ## Hono for advanced HTTP endpoint definitions
 
